@@ -1,0 +1,21 @@
+[project]
+name = "bondengine"
+version = "1.0.0"
+description = "Deterministic, high-throughput fixed-rate bond pricing engine (Yubi Engineering Campus Challenge, Problem 1)"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+authors = [{ name = "Shabir Ahmad Shaik", email = "shabirahmadubuntu@gmail.com" }]
+# The engine itself uses only the Python standard library: no runtime dependencies.
+dependencies = []
+
+[project.optional-dependencies]
+# Exact pins; the full transitive set is locked in requirements-dev.lock.
+dev = ["pytest==9.2.0", "hypothesis==6.170.29"]
+
+[project.scripts]
+bondengine = "bondengine.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"

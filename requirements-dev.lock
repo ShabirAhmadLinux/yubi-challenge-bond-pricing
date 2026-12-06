@@ -1,0 +1,10 @@
+# Test tooling only - the engine has zero third-party runtime dependencies.
+# Full transitive set, exact versions (generated with `pip freeze` in a clean
+# Python 3.13.18 venv).
+hypothesis==6.170.29
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+pytest==9.2.0
+sortedcontainers==2.4.0
