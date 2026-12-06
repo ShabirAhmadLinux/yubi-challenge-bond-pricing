@@ -7,6 +7,7 @@ at the very end (``settlement_amount`` in ``pricing.py``).
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -38,12 +39,12 @@ class Bond:
             problems.append("bond_id is empty")
         if self.frequency not in VALID_FREQUENCIES:
             problems.append(f"frequency must be one of {VALID_FREQUENCIES}")
-        if not (0.0 <= self.coupon_rate < 1.0):
+        if not math.isfinite(self.coupon_rate) or not (0.0 <= self.coupon_rate < 1.0):
             problems.append("coupon_rate must be in [0, 1)")
         if self.maturity_date <= self.issue_date:
             problems.append("maturity_date must be after issue_date")
-        if self.redemption <= 0.0:
-            problems.append("redemption must be positive")
+        if not math.isfinite(self.redemption) or not (0.0 < self.redemption <= 1000.0):
+            problems.append("redemption must be in (0, 1000] per 100 face")
         if not (0 <= self.settlement_days <= 10):
             problems.append("settlement_days must be in [0, 10]")
         if problems:

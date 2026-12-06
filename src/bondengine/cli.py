@@ -12,7 +12,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from .engine import RESULT_FIELDS, Job, price_batch
+from .engine import RESULT_FIELDS, ROW_ERRORS, Job, price_batch
 from .io import parse_bond, parse_quote, read_calendars, read_curve, read_rows
 from .pricing import analytics_from_clean_price, settlement_date
 from .bond import build_schedule
@@ -73,13 +73,13 @@ def cmd_bench(args: argparse.Namespace) -> int:
             cal = job.calendars.get(bond.calendar_name)
             if cal is not None:
                 bonds[bond.bond_id] = (bond, build_schedule(bond, cal), cal)
-        except ValueError:
+        except ROW_ERRORS:
             continue
     samples = []
     for row in quote_rows:
         try:
             quote = parse_quote(row)
-        except ValueError:
+        except ROW_ERRORS:
             continue
         if quote.quote_type != "CLEAN_PRICE" or quote.bond_id not in bonds:
             continue
@@ -97,6 +97,9 @@ def cmd_bench(args: argparse.Namespace) -> int:
         analytics_from_clean_price(bond, flows, settle, clean)
         latencies_us.append((time.perf_counter_ns() - t0) / 1000)
     latencies_us.sort()
+    if not latencies_us:
+        print("bench: no valid CLEAN_PRICE quotes to time", file=sys.stderr)
+        return 2
 
     def pct(p: float) -> float:
         return round(latencies_us[min(len(latencies_us) - 1, int(p * len(latencies_us)))], 1)
@@ -158,7 +161,13 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "price" and not args.out:
         args.out = "out/results.csv"
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (OSError, ValueError, KeyError) as exc:
+        # Bad market data, a missing file or a bad trade date is a whole-run
+        # problem, so fail fast with a clear message instead of a traceback.
+        print(f"bondengine: cannot run: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

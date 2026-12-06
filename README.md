@@ -17,7 +17,7 @@ make run
 ```
 
 This builds the pinned Docker image (`python:3.13.18-slim`) and runs the full
-pipeline: generate a 10,000-bond sample book, run the 116-test suite, price
+pipeline: generate a 10,000-bond sample book, run the 135-test suite, price
 the book and benchmark it. It finishes in about 15 seconds after the image is
 built.
 
@@ -102,5 +102,9 @@ make test
 - `test_engine.py`: adversarial rows are rejected without crashing, output
   order is preserved, and parallel output is byte-identical to sequential
   output.
+- `test_robustness.py`: fuzzes the batch with random junk rows (missing
+  columns, NaN and infinity, malformed dates) and checks that every row
+  comes back as OK or ERROR and nothing crashes. Also covers bad curves,
+  T+0 settlement on a holiday and clean CLI errors.
 
 See `SUBMISSION.md` for the design write-up.

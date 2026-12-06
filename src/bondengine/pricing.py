@@ -24,7 +24,7 @@ from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from .bond import Bond, CashFlow, build_schedule
-from .calendars import HolidayCalendar
+from .calendars import BusinessDayConvention, HolidayCalendar
 from .daycount import DayCount, day_count_days, year_fraction
 
 PRICE_TOLERANCE = 1e-12  # per 100 face, i.e. far below a paisa on a crore
@@ -63,6 +63,9 @@ class _Position:
 
 
 def settlement_date(bond: Bond, trade_date: date, calendar: HolidayCalendar) -> date:
+    """Trade date + n business days. T+0 on a holiday settles the next business day."""
+    if bond.settlement_days == 0:
+        return calendar.adjust(trade_date, BusinessDayConvention.FOLLOWING)
     return calendar.add_business_days(trade_date, bond.settlement_days)
 
 
@@ -245,6 +248,10 @@ class ZeroCurve:
             raise ValueError("curve tenors must be strictly increasing")
         if any(t <= 0 for t in self.tenors):
             raise ValueError("curve tenors must be positive")
+        if not all(math.isfinite(x) for x in (*self.tenors, *self.rates)):
+            raise ValueError("curve tenors and rates must be finite numbers")
+        if any(not (-0.5 < r < 1.0) for r in self.rates):
+            raise ValueError("curve zero rates must be within (-50%, 100%)")
 
     def zero_rate(self, t: float) -> float:
         if t <= self.tenors[0]:

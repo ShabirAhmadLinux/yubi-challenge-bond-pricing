@@ -7,6 +7,7 @@ it never silently turns into a default value.
 from __future__ import annotations
 
 import csv
+import math
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -28,47 +29,85 @@ class Quote:
     face_amount: Decimal  # face value held, in rupees
 
 
+def _text(row: dict, name: str, default: str | None = None) -> str:
+    """A required (or defaulted) field as stripped text; missing/blank is an error."""
+    value = row.get(name)
+    if value is None or not str(value).strip():
+        if default is not None:
+            return default
+        raise ValueError(f"missing field {name!r}")
+    return str(value).strip()
+
+
+def _float(row: dict, name: str, default: str | None = None) -> float:
+    text = _text(row, name, default)
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise ValueError(f"{name} is not a number: {text!r}") from exc
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be finite, got {text!r}")
+    return value
+
+
+def _int(row: dict, name: str, default: str | None = None) -> int:
+    text = _text(row, name, default)
+    try:
+        return int(text)
+    except ValueError as exc:
+        raise ValueError(f"{name} is not a whole number: {text!r}") from exc
+
+
+def _date(row: dict, name: str) -> date:
+    text = _text(row, name)
+    try:
+        return date.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"{name} is not a YYYY-MM-DD date: {text!r}") from exc
+
+
 def _bool(text: str) -> bool:
     value = text.strip().lower()
     if value in ("true", "1", "yes", "y"):
         return True
-    if value in ("false", "0", "no", "n", ""):
+    if value in ("false", "0", "no", "n"):
         return False
     raise ValueError(f"not a boolean: {text!r}")
 
 
 def parse_bond(row: dict[str, str]) -> Bond:
     return Bond(
-        bond_id=row["bond_id"].strip(),
-        coupon_rate=float(row["coupon_rate"]),
-        frequency=int(row["frequency"]),
-        issue_date=date.fromisoformat(row["issue_date"].strip()),
-        maturity_date=date.fromisoformat(row["maturity_date"].strip()),
-        day_count=DayCount.parse(row["day_count"]),
+        bond_id=_text(row, "bond_id"),
+        coupon_rate=_float(row, "coupon_rate"),
+        frequency=_int(row, "frequency"),
+        issue_date=_date(row, "issue_date"),
+        maturity_date=_date(row, "maturity_date"),
+        day_count=DayCount.parse(_text(row, "day_count")),
         business_day_convention=BusinessDayConvention.parse(
-            row.get("business_day_convention") or "FOLLOWING"
+            _text(row, "business_day_convention", "FOLLOWING")
         ),
-        calendar_name=(row.get("calendar") or "WEEKENDS_ONLY").strip().upper(),
-        settlement_days=int(row.get("settlement_days") or 1),
-        end_of_month=_bool(row.get("end_of_month") or "true"),
-        redemption=float(row.get("redemption") or 100.0),
+        calendar_name=_text(row, "calendar", "WEEKENDS_ONLY").upper(),
+        settlement_days=_int(row, "settlement_days", "1"),
+        end_of_month=_bool(_text(row, "end_of_month", "true")),
+        redemption=_float(row, "redemption", "100"),
     )
 
 
 def parse_quote(row: dict[str, str]) -> Quote:
-    quote_type = row["quote_type"].strip().upper()
+    quote_type = _text(row, "quote_type").upper()
     if quote_type not in QUOTE_TYPES:
         raise ValueError(f"quote_type must be one of {QUOTE_TYPES}")
+    face_text = _text(row, "face_amount", "100")
     try:
-        face = Decimal(row.get("face_amount") or "100")
+        face = Decimal(face_text)
     except InvalidOperation as exc:
-        raise ValueError(f"bad face_amount {row.get('face_amount')!r}") from exc
-    if face <= 0:
-        raise ValueError("face_amount must be positive")
+        raise ValueError(f"bad face_amount {face_text!r}") from exc
+    if not face.is_finite() or face <= 0 or face > Decimal("1e15"):
+        raise ValueError(f"face_amount must be a positive amount up to 1e15, got {face_text!r}")
     return Quote(
-        bond_id=row["bond_id"].strip(),
+        bond_id=_text(row, "bond_id"),
         quote_type=quote_type,
-        value=float(row["value"]),
+        value=_float(row, "value"),
         face_amount=face,
     )
 

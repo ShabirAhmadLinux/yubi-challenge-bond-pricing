@@ -50,6 +50,12 @@ RESULT_FIELDS = [
 ]
 
 
+# Anything one malformed row can raise. ArithmeticError covers overflow,
+# division by zero and decimal.InvalidOperation. Each is turned into an
+# ERROR row for that quote so a single bad row can never stop the batch.
+ROW_ERRORS = (ValueError, KeyError, TypeError, AttributeError, ArithmeticError)
+
+
 @dataclass(frozen=True)
 class Job:
     trade_date: date
@@ -115,7 +121,7 @@ def _price_chunk(args: tuple[list[dict], list[dict], Job]) -> list[dict[str, str
     bonds: dict[str, Bond | str] = {}
     flows: dict[str, list[CashFlow]] = {}
     for raw in bond_rows:
-        bond_id = (raw.get("bond_id") or "").strip()
+        bond_id = str(raw.get("bond_id") or "").strip()
         if bond_id in bonds:
             bonds[bond_id] = f"duplicate bond_id {bond_id!r} in term sheets"
             continue
@@ -124,12 +130,12 @@ def _price_chunk(args: tuple[list[dict], list[dict], Job]) -> list[dict[str, str
             calendar = job.calendars.get(bond.calendar_name, HolidayCalendar())
             bonds[bond_id] = bond
             flows[bond_id] = build_schedule(bond, calendar)
-        except (ValueError, KeyError, TypeError) as exc:
+        except ROW_ERRORS as exc:
             bonds[bond_id] = f"bad term sheet: {exc}"
 
     out = []
     for raw in quote_rows:
-        bond_id = (raw.get("bond_id") or "").strip()
+        bond_id = str(raw.get("bond_id") or "").strip()
         try:
             quote = parse_quote(raw)
             bond = bonds.get(bond_id)
@@ -138,8 +144,8 @@ def _price_chunk(args: tuple[list[dict], list[dict], Job]) -> list[dict[str, str
             if isinstance(bond, str):
                 raise PricingError(bond)
             out.append(price_one(bond, flows[bond_id], quote, job))
-        except (ValueError, KeyError, TypeError, OverflowError, ZeroDivisionError) as exc:
-            out.append(_error_row(bond_id, str(exc)))
+        except ROW_ERRORS as exc:
+            out.append(_error_row(bond_id, str(exc) or type(exc).__name__))
     return out
 
 
@@ -156,11 +162,11 @@ def price_batch(
 
     by_id: dict[str, list[dict]] = {}
     for raw in bond_rows:
-        by_id.setdefault((raw.get("bond_id") or "").strip(), []).append(raw)
+        by_id.setdefault(str(raw.get("bond_id") or "").strip(), []).append(raw)
     chunks = []
     for start in range(0, len(quote_rows), chunk_size):
         part = quote_rows[start : start + chunk_size]
-        ids = {(q.get("bond_id") or "").strip() for q in part}
+        ids = {str(q.get("bond_id") or "").strip() for q in part}
         needed = [row for i in sorted(ids) for row in by_id.get(i, [])]
         chunks.append((needed, part, job))
     with ProcessPoolExecutor(max_workers=workers) as pool:
