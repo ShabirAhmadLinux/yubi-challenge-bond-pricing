@@ -1,0 +1,5 @@
+# Keep LF line endings on every platform. Windows checkouts with
+# core.autocrlf would otherwise turn scripts into CRLF, which breaks
+# `sh scripts/run_all.sh` inside the Linux container.
+* text=auto eol=lf
+*.sh text eol=lf
